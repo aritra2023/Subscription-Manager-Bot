@@ -26,10 +26,13 @@ export async function createOneTimePaymentLink(
 ): Promise<{ paymentLinkId: string; shortUrl: string }> {
   const plan = PLANS[planType];
 
+  // Razorpay does not support emojis or special Unicode chars (em dash, etc.)
+  const safeDescription = `${planType.toUpperCase()} Plan - ${plan.durationLabel} - ${plan.priceLabel}`;
+
   const link = await (razorpay as any).paymentLink.create({
     amount: plan.price * 100, // paise mein
     currency: "INR",
-    description: `${plan.name} — ${plan.durationLabel}`,
+    description: safeDescription,
     notes: {
       telegram_id: telegramId,
       plan_type: planType,
@@ -71,7 +74,7 @@ export async function createOrGetRazorpayPlan(planType: PlanType): Promise<strin
       name: `TG_${planType.toUpperCase()}_PLAN`,
       amount: plan.price * 100,
       currency: "INR",
-      description: plan.description,
+      description: `${planType} plan - ${plan.durationLabel} - ${plan.priceLabel}`,
     },
   } as any);
 
