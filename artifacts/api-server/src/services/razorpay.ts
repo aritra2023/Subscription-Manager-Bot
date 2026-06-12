@@ -82,6 +82,21 @@ export async function createOrGetRazorpayPlan(planType: PlanType): Promise<strin
   return (newPlan as any).id;
 }
 
+// Payment link ka status Razorpay se check karo
+export async function fetchPaymentLinkStatus(
+  paymentLinkId: string
+): Promise<{ paid: boolean; paymentId: string | null }> {
+  try {
+    const link = await (razorpay as any).paymentLink.fetch(paymentLinkId);
+    const paid = link.status === "paid";
+    const paymentId = link.payments?.[0]?.payment_id || null;
+    return { paid, paymentId };
+  } catch (err) {
+    logger.error({ err, paymentLinkId }, "Failed to fetch payment link status");
+    return { paid: false, paymentId: null };
+  }
+}
+
 export async function createSubscription(
   planType: PlanType,
   telegramId: string

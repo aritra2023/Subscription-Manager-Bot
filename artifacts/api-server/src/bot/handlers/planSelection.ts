@@ -120,6 +120,7 @@ export async function handlePaymentOption(
         reply_markup: {
           inline_keyboard: [
             [{ text: "💳 Payment Karo", url: paymentUrl }],
+            [{ text: "✅ Maine payment kar di", callback_data: `check_pay_${planType}` }],
             [{ text: "⬅️ Wapas Plans Pe", callback_data: "plan_" + planType }],
           ],
         },
