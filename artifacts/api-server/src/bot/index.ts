@@ -4,6 +4,7 @@ import { handleStart } from "./commands/start.js";
 import { handleStatus } from "./commands/status.js";
 import { handlePlanSelection, handlePaymentOption } from "./handlers/planSelection.js";
 import { handleVerifyPayment } from "./handlers/verifyPayment.js";
+import { handleQrPayment } from "./handlers/qrPayment.js";
 import { MSG, PLANS } from "./messages.js";
 
 let bot: TelegramBot | null = null;
@@ -67,6 +68,8 @@ export async function processUpdate(update: TelegramBot.Update): Promise<void> {
         }
       } else if (data.startsWith("check_pay_")) {
         await handleVerifyPayment(b, query);
+      } else if (data.startsWith("qr_pay_")) {
+        await handleQrPayment(b, query);
       } else if (data.startsWith("plan_")) {
         await handlePlanSelection(b, query);
       } else if (data.startsWith("pay_")) {

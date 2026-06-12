@@ -32,7 +32,8 @@ export async function handlePlanSelection(
         parse_mode: "Markdown",
         reply_markup: {
           inline_keyboard: [
-            [{ text: "💳 Pay Now", callback_data: `pay_web_${planType}` }],
+            [{ text: "💳 Pay via Link", callback_data: `pay_web_${planType}` }],
+            [{ text: "📷 Pay via QR Code", callback_data: `qr_pay_${planType}` }],
             [{ text: "⬅️ Back to Plans", callback_data: "back_plans" }],
           ],
         },
