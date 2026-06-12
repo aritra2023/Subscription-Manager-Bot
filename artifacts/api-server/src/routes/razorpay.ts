@@ -10,12 +10,10 @@ import { logger } from "../lib/logger.js";
 
 const router = Router();
 
-// Razorpay webhook - payment events yahan aayenge
 router.post("/razorpay/webhook", async (req: Request, res: Response) => {
   const signature = req.headers["x-razorpay-signature"] as string;
   const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET!;
 
-  // Signature verify karo
   const rawBody = JSON.stringify(req.body);
   const expectedSig = crypto
     .createHmac("sha256", webhookSecret)
@@ -35,7 +33,10 @@ router.post("/razorpay/webhook", async (req: Request, res: Response) => {
 
   try {
     if (event === "subscription.activated" || event === "payment.captured") {
-      await handlePaymentSuccess(payload, event);
+      await handleSubscriptionPayment(payload);
+    } else if (event === "payment_link.paid") {
+      // Test plan / one-time payment
+      await handlePaymentLinkPaid(payload);
     } else if (event === "subscription.cancelled" || event === "subscription.expired") {
       await handleSubscriptionEnd(payload);
     } else if (event === "subscription.halted") {
@@ -49,21 +50,20 @@ router.post("/razorpay/webhook", async (req: Request, res: Response) => {
   }
 });
 
-async function handlePaymentSuccess(payload: any, event: string): Promise<void> {
+// Subscription-based payment (trial/monthly/quarterly/yearly)
+async function handleSubscriptionPayment(payload: any): Promise<void> {
   const subscriptionData =
     payload?.subscription?.entity || payload?.payment?.entity;
 
   if (!subscriptionData) return;
 
   const razorpaySubId =
-    subscriptionData.id ||
+    payload?.subscription?.entity?.id ||
     subscriptionData.subscription_id ||
-    payload?.subscription?.entity?.id;
+    subscriptionData.id;
 
-  const razorpayPaymentId =
-    payload?.payment?.entity?.id || subscriptionData.id;
+  const razorpayPaymentId = payload?.payment?.entity?.id || subscriptionData.id;
 
-  // DB mein subscription dhundho
   const subs = await db
     .select({ sub: subscriptionsTable, user: usersTable })
     .from(subscriptionsTable)
@@ -71,31 +71,85 @@ async function handlePaymentSuccess(payload: any, event: string): Promise<void> 
     .where(eq(subscriptionsTable.razorpaySubscriptionId, razorpaySubId));
 
   if (subs.length === 0) {
-    // Notes se telegram_id nikalo
     const notes = subscriptionData.notes || {};
     const telegramId = notes.telegram_id;
     const planType = notes.plan_type as PlanType;
-
     if (!telegramId || !planType) {
       logger.warn({ razorpaySubId }, "No matching subscription found in DB");
       return;
     }
-
-    logger.info({ telegramId, planType, razorpaySubId }, "Processing new payment from notes");
-    await activateSubscriptionByTelegramId(telegramId, planType, razorpaySubId, razorpayPaymentId);
+    await activateByTelegramId(telegramId, planType, razorpaySubId, razorpayPaymentId, "subscription");
     return;
   }
 
   const { sub, user } = subs[0];
-  const planType = sub.planType as PlanType;
+  await activateSubscription(sub.id, sub.planType as PlanType, razorpayPaymentId, user.telegramId);
+}
+
+// Payment link paid (test / one-time plans)
+async function handlePaymentLinkPaid(payload: any): Promise<void> {
+  const paymentLink = payload?.payment_link?.entity;
+  const payment = payload?.payment?.entity;
+
+  if (!paymentLink) return;
+
+  const notes = paymentLink.notes || {};
+  const telegramId = notes.telegram_id as string;
+  const planType = notes.plan_type as PlanType;
+  const paymentLinkId = paymentLink.id as string;
+  const razorpayPaymentId = payment?.id || paymentLinkId;
+
+  if (!telegramId || !planType) {
+    logger.warn({ paymentLinkId }, "payment_link.paid: missing telegram_id or plan_type in notes");
+    return;
+  }
+
+  logger.info({ telegramId, planType, paymentLinkId }, "Payment link paid");
+
+  // DB mein pending record dhundho (payment link ID se match karo)
+  const users = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.telegramId, telegramId));
+
+  if (users.length === 0) return;
+
+  const user = users[0];
+
+  const pendingSubs = await db
+    .select()
+    .from(subscriptionsTable)
+    .where(
+      and(
+        eq(subscriptionsTable.userId, user.id),
+        eq(subscriptionsTable.status, "pending"),
+        eq(subscriptionsTable.planType, planType)
+      )
+    );
+
+  if (pendingSubs.length > 0) {
+    await activateSubscription(pendingSubs[0].id, planType, razorpayPaymentId, telegramId);
+  } else {
+    await activateByTelegramId(telegramId, planType, paymentLinkId, razorpayPaymentId, "payment_link");
+  }
+}
+
+async function activateSubscription(
+  subId: number,
+  planType: PlanType,
+  razorpayPaymentId: string,
+  telegramId: string
+): Promise<void> {
   const plan = PLANS[planType];
   const now = new Date();
-  const endDate = new Date(now.getTime() + plan.duration * 24 * 60 * 60 * 1000);
-
-  // Channel invite link banao
+  const endDate = new Date(now.getTime() + plan.durationMs);
   const inviteLink = await generateChannelInviteLink();
 
-  // Subscription active karo
+  const endLabel =
+    planType === "test"
+      ? `${endDate.toLocaleTimeString("hi-IN")} (3 minute baad)`
+      : endDate.toLocaleDateString("hi-IN");
+
   await db
     .update(subscriptionsTable)
     .set({
@@ -104,25 +158,21 @@ async function handlePaymentSuccess(payload: any, event: string): Promise<void> 
       endDate,
       razorpayPaymentId,
       channelInviteLink: inviteLink,
-      isAutoRenew: true,
+      isAutoRenew: plan.autopay,
       updatedAt: now,
     })
-    .where(eq(subscriptionsTable.id, sub.id));
+    .where(eq(subscriptionsTable.id, subId));
 
-  // User ko message bhejo
-  await sendMessage(
-    user.telegramId,
-    MSG.paymentSuccess(inviteLink, plan.name, endDate.toLocaleDateString("hi-IN"))
-  );
-
-  logger.info({ telegramId: user.telegramId, planType, endDate }, "Subscription activated");
+  await sendMessage(telegramId, MSG.paymentSuccess(inviteLink, plan.name, endLabel));
+  logger.info({ telegramId, planType, endDate }, "Subscription activated");
 }
 
-async function activateSubscriptionByTelegramId(
+async function activateByTelegramId(
   telegramId: string,
   planType: PlanType,
   razorpaySubId: string,
-  razorpayPaymentId: string
+  razorpayPaymentId: string,
+  source: string
 ): Promise<void> {
   const users = await db
     .select()
@@ -134,10 +184,14 @@ async function activateSubscriptionByTelegramId(
   const user = users[0];
   const plan = PLANS[planType];
   const now = new Date();
-  const endDate = new Date(now.getTime() + plan.duration * 24 * 60 * 60 * 1000);
+  const endDate = new Date(now.getTime() + plan.durationMs);
   const inviteLink = await generateChannelInviteLink();
 
-  // Check if pending sub exists
+  const endLabel =
+    planType === "test"
+      ? `${endDate.toLocaleTimeString("hi-IN")} (3 minute baad)`
+      : endDate.toLocaleDateString("hi-IN");
+
   const pendingSubs = await db
     .select()
     .from(subscriptionsTable)
@@ -155,10 +209,10 @@ async function activateSubscriptionByTelegramId(
         status: "active",
         startDate: now,
         endDate,
-        razorpaySubscriptionId: razorpaySubId,
+        razorpaySubscriptionId: source === "subscription" ? razorpaySubId : null,
         razorpayPaymentId,
         channelInviteLink: inviteLink,
-        isAutoRenew: true,
+        isAutoRenew: plan.autopay,
         updatedAt: now,
       })
       .where(eq(subscriptionsTable.id, pendingSubs[0].id));
@@ -167,19 +221,16 @@ async function activateSubscriptionByTelegramId(
       userId: user.id,
       planType,
       status: "active",
-      razorpaySubscriptionId: razorpaySubId,
+      razorpaySubscriptionId: source === "subscription" ? razorpaySubId : null,
       razorpayPaymentId,
       startDate: now,
       endDate,
       channelInviteLink: inviteLink,
-      isAutoRenew: true,
+      isAutoRenew: plan.autopay,
     });
   }
 
-  await sendMessage(
-    telegramId,
-    MSG.paymentSuccess(inviteLink, plan.name, endDate.toLocaleDateString("hi-IN"))
-  );
+  await sendMessage(telegramId, MSG.paymentSuccess(inviteLink, plan.name, endLabel));
 }
 
 async function handleSubscriptionEnd(payload: any): Promise<void> {

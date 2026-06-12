@@ -28,9 +28,10 @@ export async function handleStart(bot: TelegramBot, msg: TelegramBot.Message): P
       });
     }
 
-    // Plan selection keyboard
+    // Plan selection keyboard — test plan top pe
     const keyboard: TelegramBot.InlineKeyboardMarkup = {
       inline_keyboard: [
+        [{ text: `${PLANS.test.name} — ${PLANS.test.priceLabel} (${PLANS.test.durationLabel})`, callback_data: "plan_test" }],
         [{ text: `${PLANS.trial.name} — ${PLANS.trial.priceLabel}`, callback_data: "plan_trial" }],
         [{ text: `${PLANS.monthly.name} — ${PLANS.monthly.priceLabel}`, callback_data: "plan_monthly" }],
         [{ text: `${PLANS.quarterly.name} — ${PLANS.quarterly.priceLabel}`, callback_data: "plan_quarterly" }],

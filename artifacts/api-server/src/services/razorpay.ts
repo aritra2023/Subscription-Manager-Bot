@@ -11,21 +11,51 @@ export const razorpay = new Razorpay({
   key_secret: process.env.RAZORPAY_KEY_SECRET,
 });
 
-// Razorpay plan period mapping
-const PERIOD_MAP: Record<PlanType, { period: string; interval: number }> = {
+// Razorpay plan period mapping (only for autopay plans)
+const PERIOD_MAP: Partial<Record<PlanType, { period: string; interval: number }>> = {
   trial: { period: "weekly", interval: 1 },
   monthly: { period: "monthly", interval: 1 },
   quarterly: { period: "monthly", interval: 3 },
   yearly: { period: "yearly", interval: 1 },
 };
 
+// One-time payment link (test plan ya non-autopay plans ke liye)
+export async function createOneTimePaymentLink(
+  planType: PlanType,
+  telegramId: string
+): Promise<{ paymentLinkId: string; shortUrl: string }> {
+  const plan = PLANS[planType];
+
+  const link = await (razorpay as any).paymentLink.create({
+    amount: plan.price * 100, // paise mein
+    currency: "INR",
+    description: `${plan.name} — ${plan.durationLabel}`,
+    notes: {
+      telegram_id: telegramId,
+      plan_type: planType,
+    },
+    expire_by: Math.floor(Date.now() / 1000) + 1800, // 30 min
+    reminder_enable: false,
+  });
+
+  logger.info({ paymentLinkId: link.id, telegramId, planType }, "Payment link created");
+
+  return {
+    paymentLinkId: link.id,
+    shortUrl: link.short_url,
+  };
+}
+
 export async function createOrGetRazorpayPlan(planType: PlanType): Promise<string> {
   const plan = PLANS[planType];
   const periodInfo = PERIOD_MAP[planType];
 
+  if (!periodInfo) {
+    throw new Error(`Plan ${planType} does not support subscriptions`);
+  }
+
   try {
-    // Try to fetch existing plans
-    const existingPlans = await razorpay.plans.all({ count: 100 }) as any;
+    const existingPlans = await (razorpay.plans as any).all({ count: 100 });
     const existing = existingPlans.items?.find(
       (p: any) => p.item?.name === `TG_${planType.toUpperCase()}_PLAN`
     );
@@ -34,13 +64,12 @@ export async function createOrGetRazorpayPlan(planType: PlanType): Promise<strin
     logger.warn({ err }, "Could not fetch existing plans");
   }
 
-  // Create new plan
   const newPlan = await razorpay.plans.create({
     period: periodInfo.period as any,
     interval: periodInfo.interval,
     item: {
       name: `TG_${planType.toUpperCase()}_PLAN`,
-      amount: plan.price * 100, // paise mein
+      amount: plan.price * 100,
       currency: "INR",
       description: plan.description,
     },
@@ -54,7 +83,6 @@ export async function createSubscription(
   planType: PlanType,
   telegramId: string
 ): Promise<{ subscriptionId: string; shortUrl: string }> {
-  const plan = PLANS[planType];
   const razorpayPlanId = await createOrGetRazorpayPlan(planType);
 
   const sub = await razorpay.subscriptions.create({
@@ -72,24 +100,8 @@ export async function createSubscription(
   const subData = sub as any;
   logger.info({ subscriptionId: subData.id, telegramId, planType }, "Razorpay subscription created");
 
-  // Payment link URL
-  const shortUrl = `https://rzp.io/l/${subData.id}`;
-
   return {
     subscriptionId: subData.id,
-    shortUrl: subData.short_url || shortUrl,
+    shortUrl: subData.short_url || `https://rzp.io/l/${subData.id}`,
   };
-}
-
-export async function verifyWebhookSignature(
-  body: string,
-  signature: string,
-  secret: string
-): Promise<boolean> {
-  const crypto = await import("crypto");
-  const expectedSig = crypto
-    .createHmac("sha256", secret)
-    .update(body)
-    .digest("hex");
-  return expectedSig === signature;
 }

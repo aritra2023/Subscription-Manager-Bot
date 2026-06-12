@@ -7,26 +7,24 @@ import { MSG, PLANS, type PlanType } from "../bot/messages.js";
 import { logger } from "../lib/logger.js";
 
 export function startScheduler(): void {
-  // Har ghante check karo - kaunke subscriptions expire ho gaye
-  cron.schedule("0 * * * *", async () => {
-    logger.info("Running subscription expiry check");
+  // Har minute check karo (test plan 3 min ka hai, isliye minute-level check zaruri hai)
+  cron.schedule("* * * * *", async () => {
     await checkExpiredSubscriptions();
   });
 
-  // Roz subah 10 baje - 3 din pehle warning bhejo
+  // Roz subah 10 baje - 3 din pehle warning bhejo (sirf din-wale plans ke liye)
   cron.schedule("0 10 * * *", async () => {
     logger.info("Running expiry warning check");
     await sendExpiryWarnings();
   });
 
-  logger.info("Subscription scheduler started");
+  logger.info("Subscription scheduler started (every-minute expiry check)");
 }
 
-async function checkExpiredSubscriptions(): Promise<void> {
+export async function checkExpiredSubscriptions(): Promise<void> {
   try {
     const now = new Date();
 
-    // Active subscriptions jo expire ho gayi hain
     const expiredSubs = await db
       .select({
         sub: subscriptionsTable,
@@ -43,25 +41,23 @@ async function checkExpiredSubscriptions(): Promise<void> {
 
     for (const { sub, user } of expiredSubs) {
       try {
-        // Status update karo
         await db
           .update(subscriptionsTable)
           .set({ status: "expired", updatedAt: now })
           .where(eq(subscriptionsTable.id, sub.id));
 
-        // Channel se kick karo
         await kickUserFromChannel(user.telegramId);
-
-        // Message bhejo
         await sendMessage(user.telegramId, MSG.subscriptionExpired());
 
-        logger.info({ userId: user.telegramId, subId: sub.id }, "Subscription expired, user kicked");
+        logger.info({ userId: user.telegramId, subId: sub.id, planType: sub.planType }, "Subscription expired, user kicked");
       } catch (err) {
         logger.error({ err, userId: user.telegramId }, "Error processing expired subscription");
       }
     }
 
-    logger.info({ count: expiredSubs.length }, "Expiry check complete");
+    if (expiredSubs.length > 0) {
+      logger.info({ count: expiredSubs.length }, "Expiry check complete");
+    }
   } catch (err) {
     logger.error({ err }, "Scheduler error in checkExpiredSubscriptions");
   }
@@ -88,11 +84,14 @@ async function sendExpiryWarnings(): Promise<void> {
       );
 
     for (const { sub, user } of expiringSubs) {
+      // Test plan ko skip karo (3 min ka hai, warning ka koi sense nahi)
+      if (sub.planType === "test") continue;
+
       const daysLeft = Math.ceil(
         ((sub.endDate?.getTime() || 0) - now.getTime()) / (1000 * 60 * 60 * 24)
       );
       const plan = PLANS[sub.planType as PlanType];
-      const renewUrl = `${process.env.APP_URL || "https://t.me/" + process.env.BOT_USERNAME}/start`;
+      const renewUrl = `https://t.me/start`;
 
       await sendMessage(
         user.telegramId,

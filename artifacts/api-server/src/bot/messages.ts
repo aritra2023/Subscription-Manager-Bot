@@ -1,7 +1,18 @@
 export const PLANS = {
+  test: {
+    name: "🧪 Test Plan",
+    duration: 0,
+    durationMs: 3 * 60 * 1000,
+    durationLabel: "3 minute",
+    price: 3,
+    priceLabel: "₹3",
+    autopay: false,
+    description: "Sirf 3 min ke liye — testing ke liye",
+  },
   trial: {
     name: "🆓 Trial Plan",
     duration: 7,
+    durationMs: 7 * 24 * 60 * 60 * 1000,
     durationLabel: "7 din",
     price: 99,
     priceLabel: "₹99",
@@ -11,6 +22,7 @@ export const PLANS = {
   monthly: {
     name: "📅 Monthly Plan",
     duration: 30,
+    durationMs: 30 * 24 * 60 * 60 * 1000,
     durationLabel: "30 din",
     price: 499,
     priceLabel: "₹499",
@@ -20,6 +32,7 @@ export const PLANS = {
   quarterly: {
     name: "📦 Quarterly Plan",
     duration: 90,
+    durationMs: 90 * 24 * 60 * 60 * 1000,
     durationLabel: "90 din",
     price: 1299,
     priceLabel: "₹1299",
@@ -29,6 +42,7 @@ export const PLANS = {
   yearly: {
     name: "👑 Yearly Plan",
     duration: 365,
+    durationMs: 365 * 24 * 60 * 60 * 1000,
     durationLabel: "365 din",
     price: 3999,
     priceLabel: "₹3999",
@@ -45,7 +59,7 @@ export const MSG = {
 
   planDetails: () => {
     let msg = "💎 *Hamare Plans:*\n\n";
-    for (const [key, plan] of Object.entries(PLANS)) {
+    for (const [, plan] of Object.entries(PLANS)) {
       msg += `*${plan.name}*\n`;
       msg += `⏱ Duration: ${plan.durationLabel}\n`;
       msg += `💰 Price: ${plan.priceLabel}\n`;
@@ -61,8 +75,8 @@ export const MSG = {
   paymentLink: (url: string, planName: string, amount: string) =>
     `💳 *Payment Link Ready!*\n\n*Plan:* ${planName}\n*Amount:* ${amount}\n\n👇 *Neeche click karo payment karne ke liye:*\n${url}\n\n⚠️ Link 30 minutes mein expire ho jayega.`,
 
-  paymentSuccess: (channelLink: string, planName: string, endDate: string) =>
-    `🎉 *Payment Successful!*\n\n*Plan:* ${planName}\n*Valid Till:* ${endDate}\n\n✅ *Channel Join Karo:*\n${channelLink}\n\n⚠️ Ye link sirf aapke liye hai - kisi se share mat karna!\n\n_Subscription expire hone se pehle message milega._`,
+  paymentSuccess: (channelLink: string, planName: string, endLabel: string) =>
+    `🎉 *Payment Successful!*\n\n*Plan:* ${planName}\n*Valid Till:* ${endLabel}\n\n✅ *Channel Join Karo:*\n${channelLink}\n\n⚠️ Ye link sirf aapke liye hai - kisi se share mat karna!`,
 
   subscriptionExpiring: (daysLeft: number, planName: string, renewUrl: string) =>
     `⚠️ *Subscription Khatam Hone Wala Hai!*\n\n*Plan:* ${planName}\n*Bacha hai:* ${daysLeft} din\n\nRenew karo nahi to channel se remove ho jaoge 👇\n${renewUrl}`,
@@ -71,7 +85,7 @@ export const MSG = {
     `😢 *Tera Subscription Khatam Ho Gaya!*\n\nTujhe channel se remove kar diya gaya hai.\n\nDobara access ke liye naya plan kharid:\n/start`,
 
   status: (sub: { planType: string; status: string; endDate: Date | null }) =>
-    `📊 *Tera Subscription Status:*\n\n*Plan:* ${PLANS[sub.planType as PlanType]?.name || sub.planType}\n*Status:* ${sub.status === "active" ? "✅ Active" : "❌ " + sub.status}\n*Valid Till:* ${sub.endDate ? sub.endDate.toLocaleDateString("hi-IN") : "N/A"}`,
+    `📊 *Tera Subscription Status:*\n\n*Plan:* ${PLANS[sub.planType as PlanType]?.name || sub.planType}\n*Status:* ${sub.status === "active" ? "✅ Active" : "❌ " + sub.status}\n*Valid Till:* ${sub.endDate ? sub.endDate.toLocaleString("hi-IN") : "N/A"}`,
 
   noSubscription: () =>
     `❌ *Koi active subscription nahi hai!*\n\nPlan kharidne ke liye:\n/start`,

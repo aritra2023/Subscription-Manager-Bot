@@ -2,7 +2,7 @@ import { pgTable, text, serial, timestamp, integer, boolean, pgEnum } from "driz
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
-export const planTypeEnum = pgEnum("plan_type", ["trial", "monthly", "quarterly", "yearly"]);
+export const planTypeEnum = pgEnum("plan_type", ["test", "trial", "monthly", "quarterly", "yearly"]);
 export const subscriptionStatusEnum = pgEnum("subscription_status", ["active", "expired", "pending", "cancelled"]);
 
 export const usersTable = pgTable("users", {
