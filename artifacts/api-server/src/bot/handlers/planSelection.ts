@@ -20,24 +20,22 @@ export async function handlePlanSelection(
   const plan = PLANS[planType];
 
   try {
-    const keyboard: TelegramBot.InlineKeyboardMarkup = {
-      inline_keyboard: [
-        [{ text: "💳 Payment Karo", callback_data: `pay_web_${planType}` }],
-        [{ text: "⬅️ Wapas Jaao", callback_data: "back_plans" }],
-      ],
-    };
-
     const autopayNote = plan.autopay
       ? "\n🔄 _Autopay enabled — cancel anytime_"
       : "\n1️⃣ _One-time payment, no autopay_";
 
     await bot.editMessageText(
-      `✅ *${plan.name}* select kiya!\n\n💰 Amount: *${plan.priceLabel}*\n⏱ Duration: *${plan.durationLabel}*${autopayNote}\n\nPayment karne ke liye button dabao 👇`,
+      `✅ *${plan.name}* selected!\n\n💰 Amount: *${plan.priceLabel}*\n⏱ Duration: *${plan.durationLabel}*${autopayNote}\n\nClick below to proceed with payment:`,
       {
         chat_id: chatId,
         message_id: messageId,
         parse_mode: "Markdown",
-        reply_markup: keyboard,
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: "💳 Pay Now", callback_data: `pay_web_${planType}` }],
+            [{ text: "⬅️ Back to Plans", callback_data: "back_plans" }],
+          ],
+        },
       }
     );
   } catch (err) {
@@ -55,7 +53,6 @@ export async function handlePaymentOption(
 
   if (!chatId) return;
 
-  // pay_web_monthly → planType = monthly
   const parts = query.data?.split("_") || [];
   const planType = parts.slice(2).join("_") as PlanType;
 
@@ -65,12 +62,8 @@ export async function handlePaymentOption(
 
   try {
     await bot.editMessageText(
-      `⏳ *Payment link ban raha hai...*\n\n_${plan.name} ke liye link generate ho raha hai_`,
-      {
-        chat_id: chatId,
-        message_id: messageId,
-        parse_mode: "Markdown",
-      }
+      `⏳ *Generating payment link...*\n\n_Creating link for ${plan.name}_`,
+      { chat_id: chatId, message_id: messageId, parse_mode: "Markdown" }
     );
 
     const users = await db
@@ -79,7 +72,7 @@ export async function handlePaymentOption(
       .where(eq(usersTable.telegramId, telegramId));
 
     if (users.length === 0) {
-      await bot.sendMessage(chatId, "❌ Pehle /start karo!", { parse_mode: "Markdown" });
+      await bot.sendMessage(chatId, "❌ Please start with /start first!", { parse_mode: "Markdown" });
       return;
     }
 
@@ -88,25 +81,13 @@ export async function handlePaymentOption(
     let dbRecord: Record<string, any>;
 
     if (!plan.autopay) {
-      // Test / one-time plan → Payment Link
       const { paymentLinkId, shortUrl } = await createOneTimePaymentLink(planType, telegramId);
       paymentUrl = shortUrl;
-      dbRecord = {
-        userId: user.id,
-        planType,
-        status: "pending" as const,
-        razorpayPaymentId: paymentLinkId,
-      };
+      dbRecord = { userId: user.id, planType, status: "pending" as const, razorpayPaymentId: paymentLinkId };
     } else {
-      // Autopay plans → Subscription
       const { subscriptionId, shortUrl } = await createSubscription(planType, telegramId);
       paymentUrl = shortUrl;
-      dbRecord = {
-        userId: user.id,
-        planType,
-        status: "pending" as const,
-        razorpaySubscriptionId: subscriptionId,
-      };
+      dbRecord = { userId: user.id, planType, status: "pending" as const, razorpaySubscriptionId: subscriptionId };
     }
 
     await db.insert(subscriptionsTable).values(dbRecord as any);
@@ -119,9 +100,9 @@ export async function handlePaymentOption(
         parse_mode: "Markdown",
         reply_markup: {
           inline_keyboard: [
-            [{ text: "💳 Payment Karo", url: paymentUrl }],
-            [{ text: "✅ Maine payment kar di", callback_data: `check_pay_${planType}` }],
-            [{ text: "⬅️ Wapas Plans Pe", callback_data: "plan_" + planType }],
+            [{ text: "💳 Pay Now", url: paymentUrl }],
+            [{ text: "✅ I Have Paid", callback_data: `check_pay_${planType}` }],
+            [{ text: "⬅️ Back to Plans", callback_data: "plan_" + planType }],
           ],
         },
       }

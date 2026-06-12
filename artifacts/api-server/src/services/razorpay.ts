@@ -97,6 +97,19 @@ export async function fetchPaymentLinkStatus(
   }
 }
 
+// Subscription status check karo (for autopay plans)
+export async function fetchSubscriptionStatus(
+  subscriptionId: string
+): Promise<{ active: boolean }> {
+  try {
+    const sub = await razorpay.subscriptions.fetch(subscriptionId) as any;
+    return { active: sub.status === "active" };
+  } catch (err) {
+    logger.error({ err, subscriptionId }, "Failed to fetch subscription status");
+    return { active: false };
+  }
+}
+
 export async function createSubscription(
   planType: PlanType,
   telegramId: string

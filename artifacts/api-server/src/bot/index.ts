@@ -44,19 +44,18 @@ export async function processUpdate(update: TelegramBot.Update): Promise<void> {
       const data = query.data || "";
 
       if (data === "back_plans") {
-        // Wapas plan menu dikhao
         const chatId = query.message?.chat.id;
         const messageId = query.message?.message_id;
-        const firstName = query.from.first_name || "dost";
+        const firstName = query.from.first_name || "there";
 
         if (chatId && messageId) {
           const keyboard: TelegramBot.InlineKeyboardMarkup = {
             inline_keyboard: [
-              [{ text: `${PLANS.test.name} — ${PLANS.test.priceLabel} (${PLANS.test.durationLabel})`, callback_data: "plan_test" }],
-              [{ text: `${PLANS.trial.name} — ${PLANS.trial.priceLabel}`, callback_data: "plan_trial" }],
-              [{ text: `${PLANS.monthly.name} — ${PLANS.monthly.priceLabel}`, callback_data: "plan_monthly" }],
-              [{ text: `${PLANS.quarterly.name} — ${PLANS.quarterly.priceLabel}`, callback_data: "plan_quarterly" }],
-              [{ text: `${PLANS.yearly.name} — ${PLANS.yearly.priceLabel}`, callback_data: "plan_yearly" }],
+              [{ text: `🧪 ${PLANS.test.name} — ${PLANS.test.priceLabel} (${PLANS.test.durationLabel})`, callback_data: "plan_test" }],
+              [{ text: `🆓 ${PLANS.trial.name} — ${PLANS.trial.priceLabel}`, callback_data: "plan_trial" }],
+              [{ text: `📅 ${PLANS.monthly.name} — ${PLANS.monthly.priceLabel}`, callback_data: "plan_monthly" }],
+              [{ text: `📦 ${PLANS.quarterly.name} — ${PLANS.quarterly.priceLabel}`, callback_data: "plan_quarterly" }],
+              [{ text: `👑 ${PLANS.yearly.name} — ${PLANS.yearly.priceLabel}`, callback_data: "plan_yearly" }],
             ],
           };
           await b.editMessageText(MSG.welcome(firstName), {

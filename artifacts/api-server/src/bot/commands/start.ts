@@ -7,13 +7,12 @@ import { logger } from "../../lib/logger.js";
 
 export async function handleStart(bot: TelegramBot, msg: TelegramBot.Message): Promise<void> {
   const telegramId = msg.from?.id.toString();
-  const firstName = msg.from?.first_name || "dost";
+  const firstName = msg.from?.first_name || "there";
   const chatId = msg.chat.id;
 
   if (!telegramId) return;
 
   try {
-    // Upsert user
     const existingUsers = await db
       .select()
       .from(usersTable)
@@ -28,14 +27,13 @@ export async function handleStart(bot: TelegramBot, msg: TelegramBot.Message): P
       });
     }
 
-    // Plan selection keyboard — test plan top pe
     const keyboard: TelegramBot.InlineKeyboardMarkup = {
       inline_keyboard: [
-        [{ text: `${PLANS.test.name} — ${PLANS.test.priceLabel} (${PLANS.test.durationLabel})`, callback_data: "plan_test" }],
-        [{ text: `${PLANS.trial.name} — ${PLANS.trial.priceLabel}`, callback_data: "plan_trial" }],
-        [{ text: `${PLANS.monthly.name} — ${PLANS.monthly.priceLabel}`, callback_data: "plan_monthly" }],
-        [{ text: `${PLANS.quarterly.name} — ${PLANS.quarterly.priceLabel}`, callback_data: "plan_quarterly" }],
-        [{ text: `${PLANS.yearly.name} — ${PLANS.yearly.priceLabel}`, callback_data: "plan_yearly" }],
+        [{ text: `🧪 ${PLANS.test.name} — ${PLANS.test.priceLabel} (${PLANS.test.durationLabel})`, callback_data: "plan_test" }],
+        [{ text: `🆓 ${PLANS.trial.name} — ${PLANS.trial.priceLabel}`, callback_data: "plan_trial" }],
+        [{ text: `📅 ${PLANS.monthly.name} — ${PLANS.monthly.priceLabel}`, callback_data: "plan_monthly" }],
+        [{ text: `📦 ${PLANS.quarterly.name} — ${PLANS.quarterly.priceLabel}`, callback_data: "plan_quarterly" }],
+        [{ text: `👑 ${PLANS.yearly.name} — ${PLANS.yearly.priceLabel}`, callback_data: "plan_yearly" }],
       ],
     };
 

@@ -44,7 +44,7 @@ export async function handleStatus(bot: TelegramBot, msg: TelegramBot.Message): 
       parse_mode: "Markdown",
       reply_markup: {
         inline_keyboard: [
-          [{ text: "🔄 Plan Renew Karo", callback_data: `plan_${sub.planType}` }],
+          [{ text: "🔄 Renew Plan", callback_data: `plan_${sub.planType}` }],
         ],
       },
     });
