@@ -1,6 +1,6 @@
 import TelegramBot from "node-telegram-bot-api";
 import { logger } from "../lib/logger.js";
-import { handleStart } from "./commands/start.js";
+import { handleStart, buildPlansKeyboard } from "./commands/start.js";
 import { handleStatus } from "./commands/status.js";
 import { handlePlanSelection, handlePaymentOption } from "./handlers/planSelection.js";
 import { handleVerifyPayment } from "./handlers/verifyPayment.js";
@@ -50,15 +50,7 @@ export async function processUpdate(update: TelegramBot.Update): Promise<void> {
         const firstName = query.from.first_name || "there";
 
         if (chatId && messageId) {
-          const keyboard: TelegramBot.InlineKeyboardMarkup = {
-            inline_keyboard: [
-              [{ text: `🧪 ${PLANS.test.name} — ${PLANS.test.priceLabel} (${PLANS.test.durationLabel})`, callback_data: "plan_test" }],
-              [{ text: `🆓 ${PLANS.trial.name} — ${PLANS.trial.priceLabel}`, callback_data: "plan_trial" }],
-              [{ text: `📅 ${PLANS.monthly.name} — ${PLANS.monthly.priceLabel}`, callback_data: "plan_monthly" }],
-              [{ text: `📦 ${PLANS.quarterly.name} — ${PLANS.quarterly.priceLabel}`, callback_data: "plan_quarterly" }],
-              [{ text: `👑 ${PLANS.yearly.name} — ${PLANS.yearly.priceLabel}`, callback_data: "plan_yearly" }],
-            ],
-          };
+            const keyboard = buildPlansKeyboard();
           await b.editMessageText(MSG.welcome(firstName), {
             chat_id: chatId,
             message_id: messageId,

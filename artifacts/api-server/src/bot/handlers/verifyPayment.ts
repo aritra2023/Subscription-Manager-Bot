@@ -130,10 +130,11 @@ export async function handleVerifyPayment(
     const endDate = new Date(now.getTime() + plan.durationMs);
     const inviteLink = await generateChannelInviteLink();
 
+    const istOptions = { timeZone: "Asia/Kolkata" };
     const endLabel =
       planType === "test"
-        ? `${endDate.toLocaleTimeString("en-IN")} (${plan.durationLabel} from now)`
-        : endDate.toLocaleDateString("en-IN");
+        ? `${endDate.toLocaleTimeString("en-IN", istOptions)} (${plan.durationLabel} from now)`
+        : endDate.toLocaleDateString("en-IN", istOptions);
 
     await db
       .update(subscriptionsTable)

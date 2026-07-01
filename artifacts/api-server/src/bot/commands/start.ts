@@ -5,6 +5,24 @@ import { eq } from "drizzle-orm";
 import { MSG, PLANS } from "../messages.js";
 import { logger } from "../../lib/logger.js";
 
+export function buildPlansKeyboard(): TelegramBot.InlineKeyboardMarkup {
+  return {
+    inline_keyboard: [
+      [
+        { text: `🧪 ${PLANS.test.name} — ${PLANS.test.priceLabel}`, callback_data: "plan_test" },
+        { text: `🆓 ${PLANS.trial.name} — ${PLANS.trial.priceLabel}`, callback_data: "plan_trial" },
+      ],
+      [
+        { text: `📅 ${PLANS.monthly.name} — ${PLANS.monthly.priceLabel}`, callback_data: "plan_monthly" },
+        { text: `📦 ${PLANS.quarterly.name} — ${PLANS.quarterly.priceLabel}`, callback_data: "plan_quarterly" },
+      ],
+      [
+        { text: `👑 ${PLANS.yearly.name} — ${PLANS.yearly.priceLabel}`, callback_data: "plan_yearly" },
+      ],
+    ],
+  };
+}
+
 export async function handleStart(bot: TelegramBot, msg: TelegramBot.Message): Promise<void> {
   const telegramId = msg.from?.id.toString();
   const firstName = msg.from?.first_name || "there";
@@ -27,19 +45,9 @@ export async function handleStart(bot: TelegramBot, msg: TelegramBot.Message): P
       });
     }
 
-    const keyboard: TelegramBot.InlineKeyboardMarkup = {
-      inline_keyboard: [
-        [{ text: `🧪 ${PLANS.test.name} — ${PLANS.test.priceLabel} (${PLANS.test.durationLabel})`, callback_data: "plan_test" }],
-        [{ text: `🆓 ${PLANS.trial.name} — ${PLANS.trial.priceLabel}`, callback_data: "plan_trial" }],
-        [{ text: `📅 ${PLANS.monthly.name} — ${PLANS.monthly.priceLabel}`, callback_data: "plan_monthly" }],
-        [{ text: `📦 ${PLANS.quarterly.name} — ${PLANS.quarterly.priceLabel}`, callback_data: "plan_quarterly" }],
-        [{ text: `👑 ${PLANS.yearly.name} — ${PLANS.yearly.priceLabel}`, callback_data: "plan_yearly" }],
-      ],
-    };
-
     await bot.sendMessage(chatId, MSG.welcome(firstName), {
       parse_mode: "Markdown",
-      reply_markup: keyboard,
+      reply_markup: buildPlansKeyboard(),
     });
   } catch (err) {
     logger.error({ err, telegramId }, "Error in /start handler");

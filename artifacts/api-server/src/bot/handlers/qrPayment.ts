@@ -1,9 +1,10 @@
 import TelegramBot from "node-telegram-bot-api";
+import QRCode from "qrcode";
 import { db } from "@workspace/db";
 import { usersTable, subscriptionsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { MSG, PLANS, type PlanType } from "../messages.js";
-import { createRazorpayQrCode } from "../../services/razorpay.js";
+import { createOneTimePaymentLink } from "../../services/razorpay.js";
 import { logger } from "../../lib/logger.js";
 
 export async function handleQrPayment(
@@ -23,7 +24,7 @@ export async function handleQrPayment(
 
   try {
     await bot.editMessageText(
-      `⏳ *Generating UPI QR Code...*\n\n_Creating QR for ${plan.name}_`,
+      `⏳ *Generating QR Code...*\n\n_Creating for ${plan.name}_`,
       { chat_id: chatId, message_id: messageId, parse_mode: "Markdown" }
     );
 
@@ -39,32 +40,35 @@ export async function handleQrPayment(
 
     const user = users[0];
 
-    // Razorpay UPI QR create karo (real UPI — browser nahi khulega)
-    const { qrCodeId, imageUrl } = await createRazorpayQrCode(planType, telegramId);
+    // Payment link create karo — QR isi ka banega
+    const { paymentLinkId, shortUrl } = await createOneTimePaymentLink(planType, telegramId);
 
-    // DB mein pending record daalo, qrCodeId = razorpayPaymentId field mein
     await db.insert(subscriptionsTable).values({
       userId: user.id,
       planType,
       status: "pending",
-      razorpayPaymentId: qrCodeId, // qr_ se start hoga, alag se identify hoga
+      razorpayPaymentId: paymentLinkId,
     } as any);
 
-    // Loading message delete karo
+    // Clean black & white QR — sirf QR code, koi branding nahi
+    const qrBuffer = await QRCode.toBuffer(shortUrl, {
+      type: "png",
+      width: 400,
+      margin: 2,
+      color: { dark: "#000000", light: "#FFFFFF" },
+      errorCorrectionLevel: "M",
+    });
+
     await bot.deleteMessage(chatId, messageId!).catch(() => {});
 
-    // Razorpay ka actual QR image URL se photo send karo
     await bot.sendPhoto(
       chatId,
-      imageUrl,
+      qrBuffer,
       {
         caption:
-          `📷 *UPI QR Code — ${plan.name}*\n\n` +
-          `💰 Amount: *${plan.priceLabel}*\n` +
-          `⏱ Duration: *${plan.durationLabel}*\n\n` +
-          `📱 *GPay, PhonePe, Paytm* ya kisi bhi UPI app se scan karo.\n` +
-          `Payment hone ke baad *✅ I Have Paid* tap karo.\n\n` +
-          `⚠️ QR 30 minutes mein expire ho jaayega.`,
+          `📷 *QR Code — ${plan.name}*\n\n` +
+          `💰 *${plan.priceLabel}* · ⏱ ${plan.durationLabel}\n\n` +
+          `Scan karo aur pay karo. Phir tap karo 👇`,
         parse_mode: "Markdown",
         reply_markup: {
           inline_keyboard: [
@@ -72,12 +76,13 @@ export async function handleQrPayment(
             [{ text: "⬅️ Back to Plans", callback_data: "back_plans" }],
           ],
         },
-      }
+      },
+      { filename: "qr.png", contentType: "image/png" }
     );
 
-    logger.info({ telegramId, planType, qrCodeId }, "UPI QR code sent to user");
+    logger.info({ telegramId, planType, paymentLinkId }, "QR code sent");
   } catch (err) {
-    logger.error({ err, telegramId, planType }, "Error generating UPI QR code");
+    logger.error({ err, telegramId, planType }, "Error generating QR");
     await bot.sendMessage(chatId, MSG.error(), { parse_mode: "Markdown" });
   }
 }
