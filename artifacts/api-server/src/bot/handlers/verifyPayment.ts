@@ -3,7 +3,7 @@ import { db } from "@workspace/db";
 import { usersTable, subscriptionsTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { MSG, PLANS, type PlanType } from "../messages.js";
-import { fetchPaymentLinkStatus, fetchSubscriptionStatus } from "../../services/razorpay.js";
+import { fetchPaymentLinkStatus, fetchSubscriptionStatus, fetchQrCodePayments } from "../../services/razorpay.js";
 import { generateChannelInviteLink } from "../../services/channel.js";
 import { logger } from "../../lib/logger.js";
 
@@ -67,11 +67,18 @@ export async function handleVerifyPayment(
     let paid = false;
     let paymentId: string | null = null;
 
-    if (!plan.autopay) {
-      // One-time payment link (test plan)
-      const result = await fetchPaymentLinkStatus(pendingSub.razorpayPaymentId!);
-      paid = result.paid;
-      paymentId = result.paymentId;
+    if (!plan.autopay || pendingSub.razorpayPaymentId?.startsWith("qr_")) {
+      if (pendingSub.razorpayPaymentId?.startsWith("qr_")) {
+        // UPI QR code payment
+        const result = await fetchQrCodePayments(pendingSub.razorpayPaymentId!);
+        paid = result.paid;
+        paymentId = result.paymentId;
+      } else {
+        // One-time payment link (test plan)
+        const result = await fetchPaymentLinkStatus(pendingSub.razorpayPaymentId!);
+        paid = result.paid;
+        paymentId = result.paymentId;
+      }
     } else {
       // Subscription plan
       const result = await fetchSubscriptionStatus(pendingSub.razorpaySubscriptionId!);

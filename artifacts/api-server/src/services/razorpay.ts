@@ -82,6 +82,48 @@ export async function createOrGetRazorpayPlan(planType: PlanType): Promise<strin
   return (newPlan as any).id;
 }
 
+// Razorpay UPI QR Code banao (real UPI — GPay/PhonePe se direct scan)
+export async function createRazorpayQrCode(
+  planType: PlanType,
+  telegramId: string
+): Promise<{ qrCodeId: string; imageUrl: string }> {
+  const plan = PLANS[planType];
+
+  const qr = await (razorpay as any).qrCode.create({
+    type: "upi_qr",
+    name: `TG_${planType.toUpperCase()}_QR`,
+    usage: "single_use",
+    fixed_amount: 1,
+    payment_amount: plan.price * 100, // paise
+    description: `${planType.toUpperCase()} Plan - ${plan.durationLabel} - ${plan.priceLabel}`,
+    close_by: Math.floor(Date.now() / 1000) + 1800, // 30 min validity
+    notes: {
+      telegram_id: telegramId,
+      plan_type: planType,
+    },
+  });
+
+  logger.info({ qrCodeId: qr.id, telegramId, planType }, "Razorpay UPI QR created");
+  return { qrCodeId: qr.id, imageUrl: qr.image_url };
+}
+
+// QR Code ke payments check karo
+export async function fetchQrCodePayments(
+  qrCodeId: string
+): Promise<{ paid: boolean; paymentId: string | null }> {
+  try {
+    const result = await (razorpay as any).qrCode.fetchAllPayments(qrCodeId);
+    const payments = result?.items || [];
+    if (payments.length > 0) {
+      return { paid: true, paymentId: payments[0].id };
+    }
+    return { paid: false, paymentId: null };
+  } catch (err) {
+    logger.error({ err, qrCodeId }, "Failed to fetch QR code payments");
+    return { paid: false, paymentId: null };
+  }
+}
+
 // Payment link ka status Razorpay se check karo
 export async function fetchPaymentLinkStatus(
   paymentLinkId: string

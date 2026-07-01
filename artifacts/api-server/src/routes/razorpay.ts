@@ -35,8 +35,10 @@ router.post("/razorpay/webhook", async (req: Request, res: Response) => {
     if (event === "subscription.activated" || event === "payment.captured") {
       await handleSubscriptionPayment(payload);
     } else if (event === "payment_link.paid") {
-      // Test plan / one-time payment
       await handlePaymentLinkPaid(payload);
+    } else if (event === "qr_code.credited") {
+      // UPI QR code payment completed
+      await handleQrCodeCredited(payload);
     } else if (event === "subscription.cancelled" || event === "subscription.expired") {
       await handleSubscriptionEnd(payload);
     } else if (event === "subscription.halted") {
@@ -231,6 +233,42 @@ async function activateByTelegramId(
   }
 
   await sendMessage(telegramId, MSG.paymentSuccess(inviteLink, plan.name, endLabel));
+}
+
+// UPI QR Code payment credited (webhook automatic activation)
+async function handleQrCodeCredited(payload: any): Promise<void> {
+  const qrEntity = payload?.qr_code?.entity;
+  const paymentEntity = payload?.payment?.entity;
+
+  if (!qrEntity) return;
+
+  const qrCodeId = qrEntity.id as string;
+  const razorpayPaymentId = paymentEntity?.id || null;
+  const notes = qrEntity.notes || {};
+  const telegramId = notes.telegram_id as string;
+  const planType = notes.plan_type as PlanType;
+
+  if (!telegramId || !planType) {
+    logger.warn({ qrCodeId }, "qr_code.credited: missing notes");
+    return;
+  }
+
+  logger.info({ telegramId, planType, qrCodeId }, "QR code payment received via webhook");
+
+  const users = await db.select().from(usersTable).where(eq(usersTable.telegramId, telegramId));
+  if (users.length === 0) return;
+
+  const user = users[0];
+  const pendingSubs = await db
+    .select()
+    .from(subscriptionsTable)
+    .where(and(eq(subscriptionsTable.userId, user.id), eq(subscriptionsTable.status, "pending")));
+
+  if (pendingSubs.length > 0) {
+    await activateSubscription(pendingSubs[0].id, planType, razorpayPaymentId, telegramId);
+  } else {
+    await activateByTelegramId(telegramId, planType, qrCodeId, razorpayPaymentId, "qr_code");
+  }
 }
 
 async function handleSubscriptionEnd(payload: any): Promise<void> {
