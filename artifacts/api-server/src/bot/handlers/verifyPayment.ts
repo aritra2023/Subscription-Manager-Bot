@@ -7,13 +7,47 @@ import { fetchPaymentLinkStatus, fetchSubscriptionStatus, fetchQrCodePayments } 
 import { generateChannelInviteLink } from "../../services/channel.js";
 import { logger } from "../../lib/logger.js";
 
+// Photo message pe editMessageText kaam nahi karta — yeh helper dono handle karta hai
+async function editOrReply(
+  bot: TelegramBot,
+  query: TelegramBot.CallbackQuery,
+  text: string,
+  options: TelegramBot.EditMessageTextOptions = {}
+): Promise<void> {
+  const chatId = query.message?.chat.id!;
+  const messageId = query.message?.message_id!;
+  const isPhoto = !!(query.message?.photo || query.message?.document);
+
+  if (isPhoto) {
+    // Photo message — caption edit karo ya naya message bhejo
+    try {
+      await bot.editMessageCaption(text, {
+        chat_id: chatId,
+        message_id: messageId,
+        parse_mode: "Markdown",
+        reply_markup: options.reply_markup as any,
+      });
+    } catch {
+      await bot.sendMessage(chatId, text, {
+        parse_mode: "Markdown",
+        reply_markup: options.reply_markup as any,
+      });
+    }
+  } else {
+    await bot.editMessageText(text, {
+      chat_id: chatId,
+      message_id: messageId,
+      ...options,
+    });
+  }
+}
+
 export async function handleVerifyPayment(
   bot: TelegramBot,
   query: TelegramBot.CallbackQuery
 ): Promise<void> {
   const telegramId = query.from.id.toString();
   const chatId = query.message?.chat.id;
-  const messageId = query.message?.message_id;
 
   if (!chatId) return;
 
@@ -23,10 +57,7 @@ export async function handleVerifyPayment(
   const plan = PLANS[planType];
 
   try {
-    await bot.editMessageText(
-      `⏳ *Checking payment status...*\n\n_Verifying with Razorpay_`,
-      { chat_id: chatId, message_id: messageId, parse_mode: "Markdown" }
-    );
+    await editOrReply(bot, query, `⏳ *Checking payment status...*\n\n_Verifying with Razorpay_`);
 
     const users = await db
       .select()
@@ -34,9 +65,7 @@ export async function handleVerifyPayment(
       .where(eq(usersTable.telegramId, telegramId));
 
     if (users.length === 0) {
-      await bot.editMessageText("❌ Please start with /start first!", {
-        chat_id: chatId, message_id: messageId, parse_mode: "Markdown"
-      });
+      await bot.sendMessage(chatId, "❌ Please start with /start first!", { parse_mode: "Markdown" });
       return;
     }
 
@@ -55,42 +84,35 @@ export async function handleVerifyPayment(
       .orderBy(subscriptionsTable.id);
 
     if (pendingSubs.length === 0) {
-      await bot.editMessageText(
-        `❌ *No pending payment found!*\n\nGet a new link:\n/start`,
-        { chat_id: chatId, message_id: messageId, parse_mode: "Markdown" }
-      );
+      await bot.sendMessage(chatId, `❌ *No pending payment found!*\n\nGet a new link: /start`, { parse_mode: "Markdown" });
       return;
     }
 
-    // Most recent pending sub
     const pendingSub = pendingSubs[pendingSubs.length - 1];
     let paid = false;
     let paymentId: string | null = null;
 
-    if (!plan.autopay || pendingSub.razorpayPaymentId?.startsWith("qr_")) {
-      if (pendingSub.razorpayPaymentId?.startsWith("qr_")) {
-        // UPI QR code payment
-        const result = await fetchQrCodePayments(pendingSub.razorpayPaymentId!);
-        paid = result.paid;
-        paymentId = result.paymentId;
-      } else {
-        // One-time payment link (test plan)
-        const result = await fetchPaymentLinkStatus(pendingSub.razorpayPaymentId!);
-        paid = result.paid;
-        paymentId = result.paymentId;
-      }
+    if (pendingSub.razorpayPaymentId?.startsWith("qr_")) {
+      // UPI QR code payment
+      const result = await fetchQrCodePayments(pendingSub.razorpayPaymentId!);
+      paid = result.paid;
+      paymentId = result.paymentId;
+    } else if (!plan.autopay) {
+      // One-time payment link
+      const result = await fetchPaymentLinkStatus(pendingSub.razorpayPaymentId!);
+      paid = result.paid;
+      paymentId = result.paymentId;
     } else {
-      // Subscription plan
+      // Subscription plan (autopay)
       const result = await fetchSubscriptionStatus(pendingSub.razorpaySubscriptionId!);
       paid = result.active;
     }
 
     if (!paid) {
-      await bot.editMessageText(
+      await bot.sendMessage(
+        chatId,
         `⏳ *Payment not received yet!*\n\nComplete the payment and tap the button again.`,
         {
-          chat_id: chatId,
-          message_id: messageId,
           parse_mode: "Markdown",
           reply_markup: {
             inline_keyboard: [
@@ -103,7 +125,7 @@ export async function handleVerifyPayment(
       return;
     }
 
-    // Payment confirmed — activate
+    // Payment confirmed — activate subscription
     const now = new Date();
     const endDate = new Date(now.getTime() + plan.durationMs);
     const inviteLink = await generateChannelInviteLink();
@@ -126,10 +148,9 @@ export async function handleVerifyPayment(
       })
       .where(eq(subscriptionsTable.id, pendingSub.id));
 
-    await bot.editMessageText(
-      MSG.paymentSuccess(inviteLink, plan.name, endLabel),
-      { chat_id: chatId, message_id: messageId, parse_mode: "Markdown" }
-    );
+    await bot.sendMessage(chatId, MSG.paymentSuccess(inviteLink, plan.name, endLabel), {
+      parse_mode: "Markdown",
+    });
 
     logger.info({ telegramId, planType, endDate }, "Payment verified, subscription activated");
   } catch (err) {
